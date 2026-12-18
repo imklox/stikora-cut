@@ -21,6 +21,7 @@ import {
   IconCopy,
   IconDownload,
   IconImage,
+  IconPlus,
   IconReset,
   IconShare,
   IconWand,
@@ -56,9 +57,16 @@ const DEFAULT_ISOLATE = true
 type SheetSplitTabProps = {
   active: boolean
   onToast: (msg: string) => void
+  onAddToSheet: (canvas: HTMLCanvasElement, name: string) => Promise<void> | void
+  onAddManyToSheet: (entries: { canvas: HTMLCanvasElement; name: string }[]) => Promise<void> | void
 }
 
-export function SheetSplitTab({ active, onToast }: SheetSplitTabProps) {
+export function SheetSplitTab({
+  active,
+  onToast,
+  onAddToSheet,
+  onAddManyToSheet,
+}: SheetSplitTabProps) {
   const [source, setSource] = useState<LoadedImage | null>(null)
   const [tolerance, setTolerance] = useState(DEFAULT_TOLERANCE)
   const [edgeChoke, setEdgeChoke] = useState(DEFAULT_EDGE_CHOKE)
@@ -72,6 +80,7 @@ export function SheetSplitTab({ active, onToast }: SheetSplitTabProps) {
   const [processing, setProcessing] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [zipping, setZipping] = useState(false)
+  const [addingAll, setAddingAll] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draggingOver, setDraggingOver] = useState(false)
 
@@ -339,6 +348,22 @@ export function SheetSplitTab({ active, onToast }: SheetSplitTabProps) {
     if (!ok) downloadBlob(blob, name)
   }
 
+  const addAllToSheet = async () => {
+    if (!source || items.length === 0) return
+    setAddingAll(true)
+    try {
+      const prefix = baseName(source.name)
+      await onAddManyToSheet(
+        items.map((card, i) => ({
+          canvas: card.canvas,
+          name: `${prefix}-${String(i + 1).padStart(2, "0")}`,
+        })),
+      )
+    } finally {
+      setAddingAll(false)
+    }
+  }
+
   const downloadAllZip = async () => {
     if (!source || items.length === 0) return
     setZipping(true)
@@ -465,6 +490,16 @@ export function SheetSplitTab({ active, onToast }: SheetSplitTabProps) {
               فاتح
             </button>
           </div>
+
+          <button
+            type="button"
+            className="btn btn--accent-outline"
+            disabled={processing || addingAll || items.length === 0}
+            onClick={() => void addAllToSheet()}
+          >
+            <IconPlus width={17} height={17} />
+            <span>{addingAll ? "جاري الإضافة..." : "أضف الكل للشيت"}</span>
+          </button>
 
           <button
             type="button"
@@ -625,6 +660,20 @@ export function SheetSplitTab({ active, onToast }: SheetSplitTabProps) {
                 <div className="item-card__btns">
                   <button
                     type="button"
+                    className="icon-btn icon-btn--accent"
+                    aria-label={`أضف العنصر ${idx + 1} للشيت`}
+                    title="أضف للشيت"
+                    onClick={() =>
+                      void onAddToSheet(
+                        card.canvas,
+                        `${baseName(source.name)}-${String(idx + 1).padStart(2, "0")}`,
+                      )
+                    }
+                  >
+                    <IconPlus width={15} height={15} />
+                  </button>
+                  <button
+                    type="button"
                     className="icon-btn"
                     aria-label={`فحص وتعديل العنصر ${idx + 1}`}
                     title="فحص وتعديل"
@@ -707,6 +756,7 @@ export function SheetSplitTab({ active, onToast }: SheetSplitTabProps) {
           initialBg={previewBg}
           onClose={() => setInspectingId(null)}
           onSave={handleSaveInspectedItem}
+          onAddToSheet={onAddToSheet}
           onToast={onToast}
         />
       )}

@@ -1,29 +1,134 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { IconGrid, IconScissors, IconShield } from "./components/Icons"
+import { IconGrid, IconLayout, IconScissors, IconShield } from "./components/Icons"
 import { InstallAppButton } from "./components/InstallAppButton"
+import { SheetBuilderTab } from "./components/SheetBuilderTab"
 import { SheetSplitTab } from "./components/SheetSplitTab"
 import { SingleCutTab } from "./components/SingleCutTab"
+import { TabGuideSection } from "./components/TabGuideSection"
+import {
+  SHEET_FORMATS,
+  adaptSheetItemsToFormat,
+  autoArrangeSheetItems,
+  createSheetItemFromCanvas,
+  type SheetFormatId,
+  type SheetItem,
+} from "./engine/sheet-builder"
 
-type TabId = "single" | "sheet"
+type TabId = "builder" | "single" | "sheet"
+
+const MAX_UNDO_STEPS = 25
 
 export function App() {
-  const [tab, setTab] = useState<TabId>("single")
+  const [tab, setTab] = useState<TabId>("builder")
   const [toast, setToast] = useState<string | null>(null)
   const toastTimerRef = useRef<number | null>(null)
+
+  // Shared Custom Sheet Builder state
+  const [sheetItems, setSheetItems] = useState<SheetItem[]>([])
+  const [sheetFormat, setSheetFormat] = useState<SheetFormatId>("a4")
+  const [undoStack, setUndoStack] = useState<SheetItem[][]>([])
+  const sheetItemsRef = useRef<SheetItem[]>([])
+  const trackedUrlsRef = useRef<Set<string>>(new Set())
+
+  const trackItemUrls = useCallback((list: SheetItem[]) => {
+    for (const item of list) {
+      if (item.previewUrl) trackedUrlsRef.current.add(item.previewUrl)
+    }
+  }, [])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null)
-    }, 2300)
+    }, 2600)
   }, [])
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      for (const u of trackedUrlsRef.current) {
+        URL.revokeObjectURL(u)
+      }
+      trackedUrlsRef.current.clear()
     }
   }, [])
+
+  const commitSheetItems = useCallback(
+    (next: SheetItem[], pushHistory = true) => {
+      trackItemUrls(next)
+      if (pushHistory) {
+        const prev = sheetItemsRef.current
+        setUndoStack((stack) => [...stack.slice(-(MAX_UNDO_STEPS - 1)), prev])
+      }
+      sheetItemsRef.current = next
+      setSheetItems(next)
+    },
+    [trackItemUrls],
+  )
+
+  const handleChangeFormat = useCallback(
+    (nextFormat: SheetFormatId) => {
+      if (nextFormat === sheetFormat) return
+      const current = sheetItemsRef.current
+      if (current.length > 0) {
+        const adapted = adaptSheetItemsToFormat(current, sheetFormat, nextFormat)
+        commitSheetItems(adapted, false)
+      }
+      setSheetFormat(nextFormat)
+    },
+    [sheetFormat, commitSheetItems],
+  )
+
+  const handleUndoSheet = useCallback(() => {
+    setUndoStack((stack) => {
+      if (stack.length === 0) return stack
+      const prev = stack[stack.length - 1]
+      sheetItemsRef.current = prev
+      setSheetItems(prev)
+      return stack.slice(0, -1)
+    })
+  }, [])
+
+  const handleAddToSheet = useCallback(
+    async (canvas: HTMLCanvasElement, name: string) => {
+      const existing = sheetItemsRef.current
+      const item = await createSheetItemFromCanvas(canvas, name, existing.length)
+      const combined = [...existing, item]
+      const next =
+        existing.length === 0
+          ? autoArrangeSheetItems(combined, SHEET_FORMATS[sheetFormat].aspect)
+          : combined
+      commitSheetItems(next, true)
+      showToast("تمت الإضافة إلى شيتك ✓")
+    },
+    [sheetFormat, commitSheetItems, showToast],
+  )
+
+  const handleAddManyToSheet = useCallback(
+    async (entries: { canvas: HTMLCanvasElement; name: string }[]) => {
+      if (entries.length === 0) return
+      const existing = sheetItemsRef.current
+      const created: SheetItem[] = []
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]
+        created.push(
+          await createSheetItemFromCanvas(entry.canvas, entry.name, existing.length + i),
+        )
+      }
+      const arranged = autoArrangeSheetItems(
+        [...existing, ...created],
+        SHEET_FORMATS[sheetFormat].aspect,
+      )
+      commitSheetItems(arranged, true)
+      showToast(
+        created.length === 1
+          ? "تمت الإضافة إلى شيتك ✓"
+          : `تمت إضافة ${created.length} عناصر إلى شيتك ✓`,
+      )
+    },
+    [sheetFormat, commitSheetItems, showToast],
+  )
 
   return (
     <div className="app-shell" dir="rtl">
@@ -37,7 +142,7 @@ export function App() {
               <h1 className="brand__name">
                 STIKORA <span className="brand__accent">CUT</span>
               </h1>
-              <p className="brand__tag">تفريغ الصور وتقطيع الستيكرات بدقة عالية</p>
+              <p className="brand__tag">صمّم شيت ستيكراتك وفرّغ الصور بدقة عالية</p>
             </div>
           </div>
 
@@ -48,6 +153,22 @@ export function App() {
           <button
             type="button"
             role="tab"
+            aria-selected={tab === "builder"}
+            className={`tab${tab === "builder" ? " is-active" : ""}`}
+            onClick={() => setTab("builder")}
+          >
+            <IconLayout width={18} height={18} />
+            <span>صمّم شيتك</span>
+            {sheetItems.length > 0 && (
+              <span className="tab__badge" dir="ltr">
+                {sheetItems.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === "single"}
             className={`tab${tab === "single" ? " is-active" : ""}`}
             onClick={() => setTab("single")}
@@ -55,6 +176,7 @@ export function App() {
             <IconScissors width={18} height={18} />
             <span>تفريغ صورة</span>
           </button>
+
           <button
             type="button"
             role="tab"
@@ -69,13 +191,39 @@ export function App() {
       </header>
 
       <main className="main-content">
-        <div className={tab === "single" ? "" : "is-hidden"}>
-          <SingleCutTab active={tab === "single"} onToast={showToast} />
+        <div className={tab === "builder" ? "" : "is-hidden"}>
+          <SheetBuilderTab
+            active={tab === "builder"}
+            items={sheetItems}
+            format={sheetFormat}
+            onChangeFormat={handleChangeFormat}
+            onCommitItems={commitSheetItems}
+            canUndo={undoStack.length > 0}
+            onUndo={handleUndoSheet}
+            onNavigateTab={(target) => setTab(target)}
+            onToast={showToast}
+          />
         </div>
+
+        <div className={tab === "single" ? "" : "is-hidden"}>
+          <SingleCutTab
+            active={tab === "single"}
+            onToast={showToast}
+            onAddToSheet={handleAddToSheet}
+          />
+        </div>
+
         <div className={tab === "sheet" ? "" : "is-hidden"}>
-          <SheetSplitTab active={tab === "sheet"} onToast={showToast} />
+          <SheetSplitTab
+            active={tab === "sheet"}
+            onToast={showToast}
+            onAddToSheet={handleAddToSheet}
+            onAddManyToSheet={handleAddManyToSheet}
+          />
         </div>
       </main>
+
+      <TabGuideSection activeTab={tab} onSelectTab={setTab} />
 
       <footer className="footer">
         <div className="footer__privacy">

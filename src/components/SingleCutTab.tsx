@@ -19,6 +19,7 @@ import {
   IconCopy,
   IconDownload,
   IconImage,
+  IconPlus,
   IconReset,
   IconShare,
   IconUndo,
@@ -49,9 +50,10 @@ function canvasToFastPreviewBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 type SingleCutTabProps = {
   active: boolean
   onToast: (msg: string) => void
+  onAddToSheet: (canvas: HTMLCanvasElement, name: string) => Promise<void> | void
 }
 
-export function SingleCutTab({ active, onToast }: SingleCutTabProps) {
+export function SingleCutTab({ active, onToast, onAddToSheet }: SingleCutTabProps) {
   const [source, setSource] = useState<LoadedImage | null>(null)
   const [sourceKey, setSourceKey] = useState(0)
 
@@ -69,6 +71,7 @@ export function SingleCutTab({ active, onToast }: SingleCutTabProps) {
   const [processing, setProcessing] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [copying, setCopying] = useState(false)
+  const [addingToSheet, setAddingToSheet] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [originalUrl, setOriginalUrl] = useState<string | null>(null)
@@ -268,6 +271,17 @@ export function SingleCutTab({ active, onToast }: SingleCutTabProps) {
       setError(err instanceof Error ? err.message : "تعذّر نسخ الصورة للحافظة")
     } finally {
       setCopying(false)
+    }
+  }
+
+  const handleAddToSheet = async () => {
+    const canvas = outputCanvasRef.current
+    if (!canvas || !source) return
+    setAddingToSheet(true)
+    try {
+      await onAddToSheet(canvas, baseName(source.name))
+    } finally {
+      setAddingToSheet(false)
     }
   }
 
@@ -546,6 +560,16 @@ export function SingleCutTab({ active, onToast }: SingleCutTabProps) {
         >
           <IconDownload width={20} height={20} />
           <span>{exporting ? "جاري التجهيز..." : "تحميل PNG"}</span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn--accent-outline btn--lg-compact"
+          disabled={processing || addingToSheet || !previewUrl}
+          onClick={() => void handleAddToSheet()}
+        >
+          <IconPlus width={18} height={18} />
+          <span>{addingToSheet ? "جاري الإضافة..." : "أضف للشيت"}</span>
         </button>
 
         {copySupported && (

@@ -10,6 +10,7 @@ import type { HoleSeed, OutlineColorId, RGB } from "../engine/sticker-matting"
 import {
   IconCheck,
   IconCopy,
+  IconPlus,
   IconReset,
   IconUndo,
   IconWand,
@@ -50,6 +51,7 @@ type ItemInspectModalProps = {
   initialBg: PreviewBg
   onClose: () => void
   onSave: (id: string, patch: SavedItemPatch) => Promise<void> | void
+  onAddToSheet: (canvas: HTMLCanvasElement, name: string) => Promise<void> | void
   onToast: (msg: string) => void
 }
 
@@ -58,6 +60,7 @@ export function ItemInspectModal({
   initialBg,
   onClose,
   onSave,
+  onAddToSheet,
   onToast,
 }: ItemInspectModalProps) {
   const [previewBg, setPreviewBg] = useState<PreviewBg>(initialBg)
@@ -73,6 +76,7 @@ export function ItemInspectModal({
   const [processing, setProcessing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [copying, setCopying] = useState(false)
+  const [addingToSheet, setAddingToSheet] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [originalUrl, setOriginalUrl] = useState<string | null>(null)
   const [outSize, setOutSize] = useState<{ w: number; h: number }>({
@@ -207,6 +211,15 @@ export function ItemInspectModal({
       onToast("تعذّر النسخ في هذا المتصفح")
     } finally {
       setCopying(false)
+    }
+  }
+
+  const handleAddToSheet = async () => {
+    setAddingToSheet(true)
+    try {
+      await onAddToSheet(workingCanvasRef.current, `sticker-${item.displayNumber}`)
+    } finally {
+      setAddingToSheet(false)
     }
   }
 
@@ -434,6 +447,16 @@ export function ItemInspectModal({
           >
             <IconCheck width={19} height={19} />
             <span>{saving ? "جاري الحفظ..." : "حفظ التعديلات"}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn--accent-outline"
+            disabled={processing || addingToSheet}
+            onClick={() => void handleAddToSheet()}
+          >
+            <IconPlus width={17} height={17} />
+            <span>{addingToSheet ? "جاري الإضافة..." : "أضف للشيت"}</span>
           </button>
 
           {copySupported && (
