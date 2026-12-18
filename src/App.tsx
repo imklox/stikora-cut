@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { IconGrid, IconLayout, IconScissors, IconShield } from "./components/Icons"
+import { IconGrid, IconHelp, IconLayout, IconScissors, IconShield } from "./components/Icons"
 import { InstallAppButton } from "./components/InstallAppButton"
 import { SheetBuilderTab } from "./components/SheetBuilderTab"
 import { SheetSplitTab } from "./components/SheetSplitTab"
 import { SingleCutTab } from "./components/SingleCutTab"
 import { TabGuideSection } from "./components/TabGuideSection"
+import { hasSeenOnboarding, WelcomeOnboardingModal } from "./components/WelcomeOnboardingModal"
 import {
   SHEET_FORMATS,
   adaptSheetItemsToFormat,
@@ -20,6 +21,7 @@ const MAX_UNDO_STEPS = 25
 
 export function App() {
   const [tab, setTab] = useState<TabId>("builder")
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !hasSeenOnboarding())
   const [toast, setToast] = useState<string | null>(null)
   const toastTimerRef = useRef<number | null>(null)
 
@@ -146,7 +148,18 @@ export function App() {
             </div>
           </div>
 
-          <InstallAppButton />
+          <div className="topbar__actions">
+            <button
+              type="button"
+              className="help-btn"
+              aria-label="دليل سريع"
+              title="دليل سريع"
+              onClick={() => setShowOnboarding(true)}
+            >
+              <IconHelp width={18} height={18} />
+            </button>
+            <InstallAppButton />
+          </div>
         </div>
 
         <nav className="tabs" role="tablist" aria-label="وضع الأداة">
@@ -242,6 +255,13 @@ export function App() {
           </a>
         </div>
       </footer>
+
+      {showOnboarding && (
+        <WelcomeOnboardingModal
+          onDismiss={() => setShowOnboarding(false)}
+          onSelectTab={(target) => setTab(target)}
+        />
+      )}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">
